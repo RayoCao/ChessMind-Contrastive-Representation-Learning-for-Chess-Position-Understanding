@@ -51,9 +51,26 @@ evaluation:
   # D 的 eval_weights.json 是唯一生效来源；此处仅给团队展示相同数值。
   weights: {material: 1.0, pst: 1.0, mobility: 2.0}
 
-# 自创算法（D 的 mcts.py）；engine.py 只是按名字把它装进同一套 choose() 接口
+# 自创算法：两套实现，用 variant 切换
+#   v1 = D 的 mcts.py（随机 rollout，**论文 G3 的官方数据就是用 v1 跑的**）
+#   v2 = C 的 mcts_v2.py：修掉三个性能瓶颈 + 战术引导
+#        （一步杀直判 / 根候选 top-k / depth-2 浅层校验 / 叶值静态评估 / PUCT 先验）
+# 默认保持 v1，避免有人重跑 G3 时悄悄换了算法导致数字对不上；
+# 要跑改进版就把它改成 v2，或直接用 tools/g6_benchmark.py（脚本内部会切）。
 mcts:
+  variant: v1
   simulations: 2000
   time_limit_ms: 1500
   rollout_depth: 20
   c: 1.41
+  # 以下键只在 variant: v2 时生效（v1 的构造函数不认它们，engine 会自动过滤）
+  tactical_guard: true
+  root_candidates: 8
+  leaf_depth: 1
+  leaf_qs: false
+  root_qs: true
+  root_depth: 3
+  max_root_depth: 3
+  blunder_margin: 150
+  selection: hybrid
+  prior_share: 0.5

@@ -157,9 +157,11 @@ def _load_evaluator(use_cache=True, fast_path=True):
     return material_eval, "fallback(material)  ← 没找到 src/evaluate.py"
 
 
-def _load_mcts():
+def _load_mcts(variant="v1"):
+    """按 variant 选实现：v1 = D 的原始 MCTS，v2 = C 的战术引导版（src/mcts_v2.py）。"""
+    name = "mcts_v2" if str(variant).lower() in ("v2", "2") else "mcts"
     for importer in (_import_from_package, _import_absolute):
-        mod = importer("mcts")
+        mod = importer(name)
         if mod is not None:
             return mod
     return None
@@ -225,33 +227,37 @@ class Engine:
 
 
 class MCTSEngine:
-    """D 的 mcts.py 的包装层：一样满足 choose() 五字段约定。"""
+    """MCTS 的包装层：v1（D 原版）与 v2（C 的战术引导版）都满足 choose() 五字段。"""
 
     def __init__(self, module, cfg):
         self.name = "MCTS"
         self.label = LEVEL_LABELS["MCTS"]
         self._mod = module
         self.cfg = dict(cfg or {})
-        self.evaluator_source = "src.mcts"
+        variant = str(self.cfg.get("variant", "v1")).lower()
+        self.variant = variant
+        self.evaluator_source = "src.mcts_v2" if variant in ("v2", "2") else "src.mcts"
         self._impl = self._build(module)
 
     def _build(self, mod):
         cls = getattr(mod, "MCTS", None)
         if isinstance(cls, type):
-            for kwargs in (self.cfg, {}):
-                try:
-                    return cls(**kwargs)
-                except TypeError:
-                    continue
+            # 只传构造函数认得的键：v1/v2 的参数字集不同，直接 **cfg 会 TypeError
+            import inspect
             try:
-                return cls()
+                params = set(inspect.signature(cls.__init__).parameters) - {"self"}
+            except (TypeError, ValueError):
+                params = set()
+            kwargs = {k: v for k, v in self.cfg.items() if k in params}
+            try:
+                return cls(**kwargs)
             except Exception as exc:
-                raise EngineError("src/mcts.py 的 MCTS 类实例化失败：%s" % exc)
+                raise EngineError("%s 的 MCTS 类实例化失败：%s" % (self.evaluator_source, exc))
         for attr in ("choose", "search_best", "mcts_choose"):
             fn = getattr(mod, attr, None)
             if callable(fn):
                 return fn
-        raise EngineError("src/mcts.py 里既没有 MCTS 类，也没有 choose()/search_best() 函数")
+        raise EngineError("MCTS 模块里既没有 MCTS 类，也没有 choose()/search_best() 函数")
 
     def choose(self, board, time_limit=None):
         impl = self._impl
@@ -266,8 +272,25 @@ class MCTSEngine:
         return result
 
     def describe(self):
-        return {"engine": "MCTS", "label": self.label,
+        """只报"这一版真正用到"的参数，避免 v1 顶着 v2 的配置误导排查。"""
+        info = {"engine": "MCTS", "label": self.label, "variant": self.variant,
                 "evaluator": self.evaluator_source}
+        if self.variant in ("v2", "2"):
+            info.update({
+                "tactical_guard": bool(self.cfg.get("tactical_guard", False)),
+                "root_candidates": self.cfg.get("root_candidates"),
+                "root_depth": self.cfg.get("root_depth"),
+                "root_qs": self.cfg.get("root_qs"),
+                "leaf_depth": self.cfg.get("leaf_depth"),
+                "selection": self.cfg.get("selection"),
+            })
+        else:
+            info.update({
+                "simulations": self.cfg.get("simulations"),
+                "rollout_depth": self.cfg.get("rollout_depth"),
+                "c": self.cfg.get("c"),
+            })
+        return info
 
     def __repr__(self):
         return "<Engine MCTS>"
@@ -300,12 +323,13 @@ def build_engine(level, config_path=None, cfg=None, evaluator=None):
         cfg = load_config(config_path or _default_config_path())
 
     if name == "MCTS":
-        mod = _load_mcts()
+        mcts_cfg = dict(cfg.get("mcts") or {})
+        mod = _load_mcts(mcts_cfg.get("variant", "v1"))
         if mod is None:
             raise EngineError(
-                "MCTS 需要 src/mcts.py（D 负责），现在还没交付；"
-                "先用 build_engine('L3') 占位，等 D 交文件后再跑 G3 组实验。")
-        return MCTSEngine(mod, cfg.get("mcts") or {})
+                "MCTS 需要 src/mcts.py（D 负责）；v2 还需要 src/mcts_v2.py。"
+                "先用 build_engine('L3') 占位。")
+        return MCTSEngine(mod, mcts_cfg)
 
     if evaluator is not None:
         ev, source = evaluator, "injected"
