@@ -75,3 +75,7 @@ mcts:
   selection: hybrid
   prior_share: 0.5
   use_mcts: true
+  deep_top: 3
+  rep_penalty: 60
+  leaf_qs_tactical: true
+  # 以上为 MCTS v3 参数
