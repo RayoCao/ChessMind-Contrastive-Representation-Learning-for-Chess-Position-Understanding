@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import random
 import os
 import sys
@@ -203,6 +204,50 @@ def opening_for(game_index, openings):
     return openings[(game_index // 2) % len(openings)]
 
 
+
+def load_openings_file(path):
+    """Load an explicit set of distinct FEN positions for a new G6 test.
+
+    Accept either a JSON array of FEN strings or the same `opening_fens`
+    object used by the official G2 v2 opening configuration.
+    """
+    with open(path, "r", encoding="utf-8-sig") as handle:
+        payload = json.load(handle)
+    if isinstance(payload, dict):
+        payload = payload.get("opening_fens")
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("opening file must be a nonempty JSON array or contain 'opening_fens'")
+    positions = []
+    for i, fen in enumerate(payload, 1):
+        if not isinstance(fen, str) or not fen.strip():
+            raise ValueError(f"opening {i} must be a FEN string")
+        board = chess.Board(fen)
+        if not board.is_valid():
+            raise ValueError(f"opening {i} is not a valid legal position: {fen}")
+        positions.append(board.fen())
+    if len(set(positions)) != len(positions):
+        raise ValueError("opening file contains duplicate FEN positions")
+    return positions
+
+
+def check_distinct_pairs(games, openings):
+    """Prevent accidentally counting the same opening/color pair twice.
+
+    A deterministic engine may reproduce an identical PGN even if the Python
+    global random seed changes. For N openings, test at most 2*N games.
+    """
+    if games < 1:
+        raise ValueError("--games must be positive")
+    if games % 2:
+        raise ValueError("--games must be even for FEN/colour paired experiments")
+    if games > 2 * len(openings):
+        raise ValueError(
+            f"{games} games with {len(openings)} openings would reuse an opening/color pair. "
+            f"Use --games {2 * len(openings)} or provide at least {games // 2} "
+            "distinct FENs via --opening-file. Changing --seed alone does not ensure a new game."
+        )
+
+
 def display_kind(kind):
     """Name the algorithm actually used in this experiment."""
     variant = str(OVERRIDES.get("variant", "v2"))
@@ -244,6 +289,9 @@ def run_group(group, games, limit, cfg, seed, openings, pgn_dir):
             "nodes_w": nw, "nodes_b": nb,
             "ms_w": mw, "ms_b": mb,
             "seed": seed,
+            "game_seed": int(seed) + i,
+            "opening_id": i // 2 + 1,
+            "opening_fen": fen,
             "error": err,
             "pgn": os.path.basename(pgn_path) if wrote else "",
             "variant_b": OVERRIDES.get("variant", "v2"),
@@ -282,6 +330,8 @@ def main(argv=None):
     parser.add_argument("--time", type=float, default=1.0, help="每步秒数（同预算）")
     parser.add_argument("--seed", type=int, default=20261126)
     parser.add_argument("--openings", default="tuned", choices=("tuned", "heldout"))
+    parser.add_argument("--opening-file", default=None,
+                        help="JSON with distinct opening FENs (array or opening_fens object)")
     parser.add_argument("--out-dir", default=os.path.join(ROOT, "experiments", "results"))
     parser.add_argument("--pgn-dir", default=os.path.join(ROOT, "experiments", "pgn"))
     parser.add_argument("--variant", default="v2", choices=("v1", "v2", "v3"),
@@ -309,7 +359,9 @@ def main(argv=None):
 
     cfg = load_config()
     groups = list(GROUPS) if args.group == "all" else [args.group]
-    openings = OPENINGS_TUNED if args.openings == "tuned" else OPENINGS_HELDOUT
+    openings = (load_openings_file(args.opening_file) if args.opening_file
+                else OPENINGS_TUNED if args.openings == "tuned" else OPENINGS_HELDOUT)
+    check_distinct_pairs(args.games, openings)
     os.makedirs(args.out_dir, exist_ok=True)
     stamp = _time.strftime("%Y%m%d_%H%M%S")
     pgn_dir = os.path.join(args.pgn_dir, "run_%s" % stamp)
