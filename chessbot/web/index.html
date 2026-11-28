@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="ChessMind — a 3D AI chess laboratory powered by minimax, alpha-beta search, custom v3 enhancements and contrastive position embeddings." />
+  <meta name="theme-color" content="#f6f2e9" />
+  <!-- 托管平台的静态资源缓存很激进，靠 meta 兜一层；真正生效的是下面的 ?v= 版本参数 -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>ChessMind — AI Chess Laboratory</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23070b12'/><path d='M30 78h40l-4-10H34z' fill='%23c9a15c'/><path d='M50 14c-10 0-17 7-17 16 0 6 3 10 6 13l-4 14h30l-4-14c3-3 6-7 6-13 0-9-7-16-17-16z' fill='%23e9e1d2'/><circle cx='43' cy='30' r='2.4' fill='%23070b12'/><circle cx='57' cy='30' r='2.4' fill='%23070b12'/></svg>" />
+  <link rel="stylesheet" href="./css/style.css?v=52" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./three.module.js?v=52",
+        "three/addons/": "./vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body data-view="play">
+  <!-- Icon sprite -------------------------------------------------------- -->
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+    <symbol id="i-step" viewBox="0 0 24 24"><path d="M7 5v14M18 12H10"/><path d="m14 8 4 4-4 4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7 4 11l4 4"/><path d="m16 7 4 4-4 4"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 5h12l-2.4 3.5L17 12H5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9a4 4 0 0 1 0 6"/><path d="M19.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m16 9 5 6M21 9l-5 6"/></symbol>
+    <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 15v5h-5M15 4h5v5M9 20H4v-5"/></symbol>
+    <symbol id="i-exit-full" viewBox="0 0 24 24"><path d="M9 9H4M9 9V4M15 9h5M15 9V4M15 15h5M15 15v5M9 15H4M9 15v5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.8 1c0 1.7-2.3 2-2.3 3.6"/><circle cx="12" cy="17" r=".6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15"/><path d="m14 6 6 6-6 6"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-1 5.8V15a3 3 0 0 0 3 3h1V4Z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 1 5.8V15a3 3 0 0 1-3 3h-1V4Z"/><path d="M12 4v14"/></symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a4 4 0 0 0 4 4M17 6h3a4 4 0 0 1-4 4"/><path d="M12 14v4M8 21h8"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  </svg>
+
+  <!-- Ambient background ------------------------------------------------- -->
+  <div class="ambient" aria-hidden="true">
+    <div class="aurora aurora-a"></div>
+    <div class="aurora aurora-b"></div>
+    <div class="aurora aurora-c"></div>
+    <div class="grain"></div>
+    <div class="vignette"></div>
+  </div>
+
+  <!-- Top bar ------------------------------------------------------------ -->
+  <header class="topbar">
+    <a class="brand" href="#home" data-nav="home" aria-label="ChessMind home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 44 44" fill="none">
+          <path d="M22 5c-6.6 0-11 4.5-11 10.4 0 3.9 1.9 6.8 4.2 8.7L13 34h18l-2.2-9.9c2.3-1.9 4.2-4.8 4.2-8.7C33 9.5 28.6 5 22 5Z" fill="url(#brandGrad)"/>
+          <circle cx="17.8" cy="15" r="1.5" fill="#071018"/>
+          <circle cx="26.2" cy="15" r="1.5" fill="#071018"/>
+          <path d="M17 22c1.7 1.3 3.3 1.3 5 0" stroke="#071018" stroke-width="1.4" stroke-linecap="round"/>
+          <path d="M9 34h26l2 5H7l2-5Z" fill="#c9a15c"/>
+          <defs>
+            <linearGradient id="brandGrad" x1="11" y1="5" x2="33" y2="34" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#f4ecdb"/><stop offset="1" stop-color="#b9c9d6"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </span>
+      <span class="brand-copy">
+        <strong>CHESSMIND</strong>
+        <small>AI CHESS LABORATORY</small>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="Primary">
+      <!-- 只保留 Home 与 Story：三个功能入口统一走首页卡片，
+           避免导航「Play/Arena/Laboratory」和卡片入口重复、语义交叉 -->
+      <button class="nav-link is-active" data-nav="home">Home</button>
+      <button class="nav-link" data-nav="about">Story</button>
+    </nav>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-full" aria-label="Toggle fullscreen" title="Fullscreen">
+        <svg><use href="#i-full"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-help" aria-label="Keyboard shortcuts" title="Shortcuts">
+        <svg><use href="#i-help"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Play / Arena ------------------------------------------------------- -->
+  <!-- Home / dashboard --------------------------------------------------- -->
+  <main class="dashboard home" id="view-home">
+    <div class="dash-head">
+      <div>
+        <p class="eyebrow"><span></span> AI Chess Laboratory</p>
+        <h1>坐下，<br /><em>开始一局。</em></h1>
+      </div>
+      <p class="dash-lede">
+        四档引擎等你挑：从只算两步的新手，到深算出招的专家。
+        也可以让两台引擎自己博弈，你在旁边看它们怎么想。
+      </p>
+    </div>
+
+    <div class="home-grid">
+      <section class="card home-main">
+        <div class="home-main-head">
+          <div>
+            <h2>人机对战</h2>
+            <p>与电脑对弈一局 · 四档难度 · 可选执方</p>
+          </div>
+        </div>
+
+
+        <div class="home-form">
+          <label class="home-field">难度
+            <select id="home-level">
+              <option value="L1">简单</option>
+              <option value="L2" selected>中等</option>
+              <option value="L3">困难</option>
+              <option value="CUSTOM">自创算法（v3 增强 Alpha-Beta）</option>
+            </select>
+          </label>
+          <label class="home-field">执方
+            <select id="home-side">
+              <option value="white" selected>我执白</option>
+              <option value="black">我执黑</option>
+              <option value="random">随机</option>
+            </select>
+          </label>
+          <button class="btn-primary home-start" id="home-start">开始对局 →</button>
+        </div>
+
+        <div class="home-brief" id="home-brief" aria-live="polite"></div>
+
+        <div class="home-board" aria-hidden="true" id="home-board"></div>
+      </section>
+
+      <div class="home-side">
+        <button class="card home-slot" data-home-nav="arena">
+          <span class="home-slot-ico" aria-hidden="true">♞</span>
+          <b>机机对战</b>
+          <span>两台引擎自动对弈，围观全局</span>
+          <i aria-hidden="true">→</i>
+        </button>
+        <button class="card home-slot" data-home-nav="lab">
+          <span class="home-slot-ico" aria-hidden="true">▤</span>
+          <b>实验面板</b>
+          <span>批量对局、性能基准与局面嵌入</span>
+          <i aria-hidden="true">→</i>
+        </button>
+        <button class="card home-slot" data-home-nav="play">
+          <span class="home-slot-ico" aria-hidden="true">⌘</span>
+          <b>直接进棋盘</b>
+          <span>沿用上一局，或在对局页调整设置</span>
+          <i aria-hidden="true">→</i>
+        </button>
+      </div>
+    </div>
+
+
+    <footer class="home-foot">
+      <span>AI Workshop · Group 4</span>
+      <i></i>
+      <span>ChessMind · 3D AI Chess Laboratory</span>
+      <i></i>
+      <span class="foot-ver">v52</span>
+    </footer>
+  </main>
+
+  <main class="app" id="app">
+    <aside class="rail" aria-label="Evaluation and captured material">
+      <div class="rail-eval">
+        <span class="eval-cap" id="eval-cap">EVAL</span>
+        <div class="eval-track" id="eval-track" role="img" aria-label="Engine evaluation">
+          <div class="eval-fill" id="eval-fill"></div>
+          <div class="eval-mid"></div>
+          <div class="eval-glow"></div>
+        </div>
+        <span class="eval-num" id="eval-num">0.0</span>
+      </div>
+      <div class="rail-players">
+        <div class="player" id="player-top">
+          <span class="player-disc black" id="disc-top">♚</span>
+          <div class="player-meta">
+            <strong id="name-top">ChessMind L2</strong>
+            <span id="sub-top">Alpha-beta · depth 3</span>
+            <div class="captured" id="cap-top"></div>
+          </div>
+          <span class="player-adv" id="adv-top"></span>
+        </div>
+        <div class="turn-line"><span class="turn-dot" id="turn-dot"></span><em id="turn-text">White to move</em></div>
+        <div class="player" id="player-bottom">
+          <span class="player-disc white" id="disc-bottom">♔</span>
+          <div class="player-meta">
+            <strong id="name-bottom">You</strong>
+            <span id="sub-bottom">Human</span>
+            <div class="captured" id="cap-bottom"></div>
+          </div>
+          <span class="player-adv" id="adv-bottom"></span>
+        </div>
+      </div>
+    </aside>
+
+    <section class="stage" id="stage">
+      <canvas id="board3d"></canvas>
+      <div class="stage-vignette"></div>
+
+      <div class="stage-top">
+        <div class="chip" id="mode-chip"><svg><use href="#i-cpu"/></svg><span>Human vs L2</span></div>
+        <div class="chip ghost" id="review-chip" hidden>Reviewing · <button id="exit-review">back to live</button></div>
+        <div class="stage-tools">
+          <button class="icon-btn small" id="btn-cam-left" aria-label="Orbit left" title="Orbit camera left">
+            <svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>
+          </button>
+          <button class="icon-btn small" id="btn-cam-reset" aria-label="Reset camera" title="Reset camera">
+            <svg><use href="#i-grid"/></svg>
+          </button>
+          <button class="icon-btn small" id="btn-cam-right" aria-label="Orbit right" title="Orbit camera right">
+            <svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="thinking" id="thinking" hidden>
+        <span class="thinking-orb"></span>
+        <div><strong id="thinking-name">ChessMind L3</strong><small>searching the tree…</small></div>
+        <span class="thinking-dots"><i></i><i></i><i></i></span>
+      </div>
+
+      <div class="dock" role="toolbar" aria-label="Game controls">
+        <button class="dock-btn" data-action="new" title="New game (N)"><svg><use href="#i-new"/></svg><span>New</span></button>
+        <button class="dock-btn" data-action="undo" title="Undo (U)"><svg><use href="#i-undo"/></svg><span>Undo</span></button>
+        <button class="dock-btn accent" data-action="hint" title="Hint (H)"><svg><use href="#i-spark"/></svg><span>Hint</span></button>
+        <button class="dock-btn" data-action="flip" title="Flip board (F)"><svg><use href="#i-flip"/></svg><span>Flip</span></button>
+        <button class="dock-btn" data-action="resign" title="Resign"><svg><use href="#i-flag"/></svg><span>Resign</span></button>
+        <span class="dock-sep"></span>
+        <button class="dock-btn" data-action="pgn" title="Copy PGN"><svg><use href="#i-copy"/></svg><span>PGN</span></button>
+      </div>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="stage-hint" id="stage-hint">左键拖动旋转 · 右键拖动平移 · 滚轮缩放 · 点击走子</div>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="Match controls">
+      <div class="panel-head">
+        <div class="mode-switch" role="tablist" aria-label="Game mode">
+          <button data-mode="h2m" class="is-active">Human vs AI</button>
+          <button data-mode="m2m">AI vs AI</button>
+        </div>
+      </div>
+
+      <div class="panel-tabs" role="tablist">
+        <button class="panel-tab is-active" data-tab="match" role="tab">Match</button>
+        <button class="panel-tab" data-tab="moves" role="tab">Moves <span class="tab-count" id="move-count">0</span></button>
+        <button class="panel-tab" data-tab="insight" role="tab">Insight</button>
+      </div>
+
+      <div class="panel-body">
+        <!-- MATCH ------------------------------------------------------- -->
+        <section class="tab-pane is-active" data-pane="match">
+          <div id="setup-h2m">
+            <div class="pane-head">
+              <h3>Choose your opponent</h3>
+              <span class="mini">4 calibrated bots</span>
+            </div>
+            <div class="level-grid" id="level-grid"></div>
+
+            <div class="field">
+              <span class="field-label">Play as</span>
+              <div class="segment" id="side-segment">
+                <button data-side="white" class="is-active">White</button>
+                <button data-side="black">Black</button>
+                <button data-side="random">Random</button>
+              </div>
+            </div>
+
+            <div class="profile-card" id="engine-profile">
+              <div class="profile-top">
+                <span class="profile-code" id="profile-code">L2</span>
+                <b id="profile-name">Adept</b>
+                <span class="profile-badge" id="profile-badge">CLUB</span>
+              </div>
+              <div class="profile-stats">
+                <div><span>Depth</span><b id="profile-depth">3</b></div>
+                <div><span>Node cap</span><b id="profile-nodes">4k</b></div>
+                <div><span>Time cap</span><b id="profile-time">1.2 s</b></div>
+              </div>
+              <div class="profile-tags" id="profile-tags"></div>
+              <p id="profile-blurb">Prunes the tree and orders captures first.</p>
+            </div>
+
+            <button class="btn-primary" id="start-h2m">
+              <span>Start match</span><svg><use href="#i-arrow"/></svg>
+            </button>
+            <p class="fineprint">Alpha-beta, iterative deepening, quiescence search and the custom enhanced Alpha-Beta engine — all running on the local Python engine.</p>
+
+            <div class="spec-sheet">
+              <div><span>Rules</span><b>python-chess 1.11</b></div>
+              <div><span>Search</span><b>Minimax → α-β → TT</b></div>
+              <div><span>Novelty</span><b>InfoNCE position encoder</b></div>
+            </div>
+          </div>
+
+          <div id="setup-m2m" hidden>
+            <div class="pane-head"><h3>Exhibition match</h3><span class="mini">non-interactive</span></div>
+            <div class="arena-row">
+              <div class="arena-side">
+                <span class="side-tag">White</span>
+                <select id="arena-white" class="select"></select>
+              </div>
+              <span class="vs">VS</span>
+              <div class="arena-side">
+                <span class="side-tag">Black</span>
+                <select id="arena-black" class="select"></select>
+              </div>
+            </div>
+            <div class="field">
+              <span class="field-label">Tempo</span>
+              <div class="segment" id="speed-segment">
+                <button data-speed="0.5">0.5×</button>
+                <button data-speed="1" class="is-active">1×</button>
+                <button data-speed="2">2×</button>
+                <button data-speed="4">4×</button>
+              </div>
+            </div>
+            <div class="arena-actions">
+              <button class="btn-primary" id="arena-start"><svg><use href="#i-play"/></svg><span>Start match</span></button>
+              <button class="btn-ghost" id="arena-step" title="Play a single move"><svg><use href="#i-step"/></svg></button>
+            </div>
+            <div class="scoreline" id="arena-score">
+              <div><b id="score-w">0</b><span>White</span></div>
+              <div><b id="score-d">0</b><span>Draws</span></div>
+              <div><b id="score-b">0</b><span>Black</span></div>
+            </div>
+            <div class="telemetry">
+              <div class="tele-head"><span>Side</span><span>Depth</span><span>Nodes</span><span>Time</span></div>
+              <div class="tele-row"><b>White</b><span id="tel-w-depth">—</span><span id="tel-w-nodes">—</span><span id="tel-w-time">—</span></div>
+              <div class="tele-row"><b>Black</b><span id="tel-b-depth">—</span><span id="tel-b-nodes">—</span><span id="tel-b-time">—</span></div>
+            </div>
+            <div class="arena-log">
+              <div class="arena-log-head"><span>Live log</span><span id="arena-turn">waiting</span></div>
+              <div class="arena-log-moves" id="arena-log-moves"></div>
+              <canvas id="arena-eval" height="64"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- MOVES ------------------------------------------------------- -->
+        <section class="tab-pane" data-pane="moves">
+          <div class="pane-head">
+            <h3>Move record</h3>
+            <div class="mini-actions">
+              <button class="mini-btn" id="btn-copy-pgn"><svg><use href="#i-copy"/></svg> Copy PGN</button>
+            </div>
+          </div>
+          <div class="moves-scroll">
+            <table class="moves" id="move-table">
+              <thead><tr><th>#</th><th>White</th><th>Black</th><th class="num">cp</th></tr></thead>
+              <tbody id="move-body"></tbody>
+            </table>
+            <div class="empty" id="moves-empty">
+              <svg><use href="#i-pulse"/></svg>
+              <p>No moves yet. The board is waiting.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- INSIGHT ----------------------------------------------------- -->
+        <section class="tab-pane" data-pane="insight">
+          <div class="pane-head">
+            <h3>Position insight</h3>
+            <span class="mini" id="insight-phase">opening</span>
+          </div>
+          <div class="eval-chart-wrap">
+            <canvas id="eval-chart" height="96"></canvas>
+            <div class="chart-labels"><span>Search evaluation</span><span id="eval-chart-last">0.0</span></div>
+          </div>
+
+          <div class="metric-grid">
+            <div class="metric"><span>Engine score</span><strong id="m-score">0.0</strong></div>
+            <div class="metric"><span>Depth</span><strong id="m-depth">—</strong></div>
+            <div class="metric"><span>Nodes</span><strong id="m-nodes">—</strong></div>
+            <div class="metric"><span>Think time</span><strong id="m-time">—</strong></div>
+          </div>
+
+          <div class="bars-card">
+            <div class="bars-head"><span>Material</span><b id="bar-material">0</b></div>
+            <div class="bar"><i id="bar-material-fill" style="width:50%"></i></div>
+            <div class="bars-head"><span>Piece-square</span><b id="bar-pst">0</b></div>
+            <div class="bar"><i id="bar-pst-fill" style="width:50%"></i></div>
+            <div class="bars-head"><span>Mobility</span><b id="bar-mobility">0</b></div>
+            <div class="bar"><i id="bar-mobility-fill" style="width:50%"></i></div>
+          </div>
+
+          <div class="dna-card">
+            <div class="dna-head">
+              <div>
+                <h4>Position DNA</h4>
+                <p>Contrastive embedding · 48-d</p>
+              </div>
+              <button class="mini-btn" id="btn-dna"><svg><use href="#i-brain"/></svg> Analyse</button>
+            </div>
+            <div id="dna-body" class="dna-body">
+              <p class="dna-placeholder">Run the contrastive encoder to read the strategic signature of this position.</p>
+            </div>
+          </div>
+
+          <button class="btn-ghost wide" id="btn-hint-insight"><svg><use href="#i-spark"/></svg> Ask the engine for a move</button>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Laboratory --------------------------------------------------------- -->
+  <main class="dashboard" id="view-lab" hidden>
+    <div class="dash-head">
+      <div>
+        <p class="eyebrow"><span></span> Laboratory</p>
+        <h1>Evidence,<br /><em>not vibes.</em></h1>
+      </div>
+      <p class="dash-lede">
+        Every number below is produced by the Python engine in this repository and stored as a CSV artefact.
+        Explore the three search tiers, the pruning ablation, and the self-supervised position space.
+      </p>
+    </div>
+
+    <div class="stat-row">
+      <article class="stat">
+        <span class="stat-icon"><svg><use href="#i-cpu"/></svg></span>
+        <strong>4</strong><span>calibrated bots</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon"><svg><use href="#i-grid"/></svg></span>
+        <strong id="stat-nodes">—</strong><span>benchmark runs</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon"><svg><use href="#i-brain"/></svg></span>
+        <strong id="stat-acc">—</strong><span>embedding accuracy</span>
+      </article>
+      <article class="stat">
+        <span class="stat-icon"><svg><use href="#i-pulse"/></svg></span>
+        <strong id="stat-prune">—</strong><span>nodes saved by pruning</span>
+      </article>
+    </div>
+
+    <div class="dash-grid">
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Three tiers, one engine</h2><p>Same code path. Different search budgets.</p></div>
+          <span class="tag">level_benchmark.csv</span>
+        </div>
+        <canvas id="bench-chart" class="chart" height="230"></canvas>
+        <div class="table-mini" id="bench-table"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Pruning, quantified</h2><p>Alpha-beta versus plain minimax at equal depth.</p></div>
+          <span class="tag">g4_ablation.csv</span>
+        </div>
+        <canvas id="g4-chart" class="chart" height="230"></canvas>
+        <div class="legend-row">
+          <span><i class="swatch gold"></i>No pruning</span>
+          <span><i class="swatch teal"></i>Alpha-beta</span>
+          <span class="right" id="g4-summary">—</span>
+        </div>
+        <p class="chart-note">Same depth, same evaluation, same move — alpha-beta reaches the identical answer after visiting 7.4× fewer nodes.</p>
+      </section>
+
+      <section class="card span-2">
+        <div class="card-head">
+          <div><h2>Position embedding space</h2><p>Self-supervised contrastive projection of 500+ game positions, reduced with PCA.</p></div>
+          <span class="tag" id="embed-tag">contrastive_report.json</span>
+        </div>
+        <div class="embed-wrap">
+          <canvas id="embed-canvas"></canvas>
+          <div class="embed-side">
+            <div class="embed-metrics">
+              <div><span>Retrieval top-1</span><b id="embed-retrieval">—</b></div>
+              <div><span>Value accuracy</span><b id="embed-accuracy">—</b></div>
+              <div><span>Positions trained</span><b id="embed-positions">—</b></div>
+              <div><span>Embedding dim</span><b id="embed-dim">—</b></div>
+            </div>
+            <canvas id="loss-chart" height="80"></canvas>
+            <div class="cluster-list" id="cluster-list"></div>
+          </div>
+        </div>
+        <div class="legend-row">
+          <span><i class="swatch white"></i>White win</span>
+          <span><i class="swatch slate"></i>Draw</span>
+          <span><i class="swatch violet"></i>Black win</span>
+          <span class="right">drag to rotate the point cloud</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Response time</h2><p>Worst-case blocking per move.</p></div>
+          <span class="tag">gui_latency.csv</span>
+        </div>
+        <canvas id="latency-chart" class="chart" height="170"></canvas>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div><h2>Live match lab</h2><p>Run a fresh AI-vs-AI batch on this machine.</p></div>
+          <span class="tag live">live</span>
+        </div>
+        <div class="lab-form">
+          <label>White<select id="lab-white" class="select"></select></label>
+          <label>Black<select id="lab-black" class="select"></select></label>
+          <label>Games<select id="lab-games" class="select">
+            <option>2</option><option selected>4</option><option>6</option><option>8</option>
+          </select></label>
+          <label>Move limit<select id="lab-plies" class="select">
+            <option>60</option><option selected>100</option><option>140</option>
+          </select></label>
+        </div>
+        <button class="btn-primary" id="lab-run"><svg><use href="#i-play"/></svg><span>Run batch</span></button>
+        <div class="progress" id="lab-progress" hidden>
+          <div class="progress-bar"><i id="lab-progress-fill"></i></div>
+          <div class="progress-meta"><span id="lab-progress-text">0 / 4</span><span id="lab-progress-score">0 – 0</span></div>
+        </div>
+        <div class="lab-results" id="lab-results"></div>
+        <p class="fineprint">Runs on the same local engine, using the five canonical openings. Results are exploratory, not the official paper data.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- Story -------------------------------------------------------------- -->
+  <main class="dashboard" id="view-about" hidden>
+    <div class="dash-head">
+      <div>
+        <p class="eyebrow"><span></span> The project</p>
+        <h1>Search is the engine.<br /><em>Understanding is the edge.</em></h1>
+      </div>
+      <p class="dash-lede">
+        ChessMind is a group project for an AI game-playing course. It pairs classical game-tree search with a
+        self-supervised contrastive encoder that reads a chess position as a point in a learned strategic space.
+      </p>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><div><h2>How a move is made</h2><p>From legal move generation to the 3D board.</p></div></div>
+      <div class="pipeline">
+        <div class="pipe-node"><span>01</span><h4>Position</h4><p>python-chess board, FEN, legal moves</p></div>
+        <div class="pipe-arrow"><svg><use href="#i-arrow"/></svg></div>
+        <div class="pipe-node"><span>02</span><h4>Evaluate</h4><p>Material · piece-square · mobility</p></div>
+        <div class="pipe-arrow"><svg><use href="#i-arrow"/></svg></div>
+        <div class="pipe-node accent"><span>03</span><h4>Search</h4><p>Minimax → alpha-beta → TT + quiescence</p></div>
+        <div class="pipe-arrow"><svg><use href="#i-arrow"/></svg></div>
+        <div class="pipe-node"><span>04</span><h4>Render</h4><p>Three.js scene, procedural Staunton set</p></div>
+      </div>
+    </section>
+
+    <div class="dash-grid">
+      <section class="card">
+        <div class="card-head"><div><h2>The four opponents</h2><p>One board, four levels of resistance.</p></div></div>
+        <ul class="algo-list">
+          <li><b>L1 · Novice</b><span>Plain minimax, depth 2, no pruning. It sees a capture but not the recapture.</span></li>
+          <li><b>L2 · Intermediate</b><span>Alpha-beta pruning with MVV-LVA ordering, depth 3.</span></li>
+          <li><b>L3 · Expert</b><span>Enhanced Negamax, transposition table and quiescence search; depth-5 limit.</span></li>
+          <li><b>CUSTOM · Enhanced Search</b><span>Our final custom algorithm combines Alpha-Beta root search and iterative deepening up to depth 6; MCTS rollouts are disabled.</span></li>
+        </ul>
+      </section>
+      <section class="card">
+        <div class="card-head"><div><h2>Contrastive representation</h2><p>Self-supervised, numpy-only.</p></div></div>
+        <p class="body-text">
+          Every position is encoded into 88 hand-crafted strategic features, then projected to a 48-dimensional
+          embedding. The projector is trained with InfoNCE: positions two plies apart in the same game are
+          positives, positions from other games are negatives. A linear value head and k-means prototypes turn the
+          space into an interpretable map of strategic character.
+        </p>
+        <div class="pill-row">
+          <span class="pill">InfoNCE</span><span class="pill">PCA map</span><span class="pill">k-means prototypes</span><span class="pill">numpy only</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><div><h2>Assignment coverage</h2><p>What this build demonstrates.</p></div></div>
+      <div class="check-grid">
+        <div><i>✓</i><span><b>Three+ difficulty tiers</b>L1, L2, L3 and CUSTOM, with separate search configurations.</span></div>
+        <div><i>✓</i><span><b>Interactive H2M</b>Play either colour against any bot, with undo and hints.</span></div>
+        <div><i>✓</i><span><b>Non-interactive M2M</b>The Arena auto-plays any pairing, with pause and step control.</span></div>
+        <div><i>✓</i><span><b>Own algorithm</b>Custom v3 enhanced Alpha-Beta search; the position encoder and interpretive lab are separate features.</span></div>
+        <div><i>✓</i><span><b>Presentation</b>A procedural 3D board, bloom lighting and a designed interface.</span></div>
+        <div><i>✓</i><span><b>Reproducibility</b>Seeded benchmarks, CSV artefacts and a 190-test regression suite.</span></div>
+      </div>
+    </section>
+
+    <footer class="dash-foot">
+      <span>ChessMind · AI Workshop group project</span>
+      <span>python-chess · Three.js · numpy · no ML frameworks</span>
+    </footer>
+  </main>
+
+  <!-- Dialogs ------------------------------------------------------------ -->
+  <dialog class="modal" id="promotion-dialog">
+    <div class="modal-head"><h3>Promote your pawn</h3><button class="icon-btn small" data-close="promotion-dialog"><svg><use href="#i-close"/></svg></button></div>
+    <p class="modal-sub">Choose the piece that enters the board.</p>
+    <div class="promo-grid" id="promo-grid">
+      <button data-promo="q"><span>♕</span><b>Queen</b></button>
+      <button data-promo="r"><span>♖</span><b>Rook</b></button>
+      <button data-promo="b"><span>♗</span><b>Bishop</b></button>
+      <button data-promo="n"><span>♘</span><b>Knight</b></button>
+    </div>
+  </dialog>
+
+  <dialog class="modal result" id="result-dialog">
+    <button class="icon-btn small modal-x" data-close="result-dialog"><svg><use href="#i-close"/></svg></button>
+    <div class="result-emblem" id="result-emblem">♔</div>
+    <p class="eyebrow" id="result-kicker">Game over</p>
+    <h2 id="result-title">Checkmate</h2>
+    <p class="modal-sub" id="result-sub">White wins by checkmate.</p>
+    <div class="result-stats" id="result-stats"></div>
+    <div class="result-actions">
+      <button class="btn-primary" id="result-rematch"><svg><use href="#i-new"/></svg><span>Rematch</span></button>
+      <button class="btn-ghost" id="result-review">Review moves</button>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="help-dialog">
+    <div class="modal-head"><h3>Controls</h3><button class="icon-btn small" data-close="help-dialog"><svg><use href="#i-close"/></svg></button></div>
+    <div class="keys-grid">
+      <div><kbd>Click</kbd><span>Select a piece, then its destination</span></div>
+      <div><kbd>Drag</kbd><span>Orbit the camera</span></div>
+      <div><kbd>Scroll</kbd><span>Zoom in and out</span></div>
+      <div><kbd>N</kbd><span>New game</span></div>
+      <div><kbd>U</kbd><span>Undo</span></div>
+      <div><kbd>H</kbd><span>Hint</span></div>
+      <div><kbd>F</kbd><span>Flip the board</span></div>
+      <div><kbd>Esc</kbd><span>Clear selection / close dialog</span></div>
+    </div>
+  </dialog>
+
+  <div class="loader" id="loader">
+    <div class="loader-inner">
+      <div class="loader-mark">♞</div>
+      <p>CHESSMIND</p>
+      <span class="loader-bar"><i></i></span>
+      <small>warming up the engine</small>
+    </div>
+  </div>
+
+  <script>
+    window.__errors = [];
+    window.addEventListener('error', (event) => {
+      window.__errors.push(String(event.error && event.error.stack || event.message));
+      console.error('WINDOW ERROR', event.message);
+    });
+    window.addEventListener('unhandledrejection', (event) => {
+      const reason = event.reason && (event.reason.stack || event.reason.message) || event.reason;
+      window.__errors.push(String(reason));
+      console.error('UNHANDLED REJECTION', reason);
+    });
+  </script>
+  <script type="module" src="./js/app.js?v=52"></script>
+</body>
+</html>

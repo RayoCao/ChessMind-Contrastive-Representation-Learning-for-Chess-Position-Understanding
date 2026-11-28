@@ -1,0 +1,29 @@
+{
+  "frontend_paths_count": 475,
+  "full_repo_files_count": 555,
+  "core_files_unchanged": [
+    "src/board.py",
+    "src/game.py",
+    "src/search.py",
+    "src/evaluate.py",
+    "src/experiment.py",
+    "src/mcts.py",
+    "src/mcts_v3.py",
+    "src/config_loader.py"
+  ],
+  "custom_final_mode": {
+    "variant": "v3",
+    "selection": "prior",
+    "use_mcts": false,
+    "max_root_depth": 6
+  },
+  "python_ast_check": {
+    "files": 43,
+    "failures": 0
+  },
+  "javascript_syntax": "node --check on all web/js/*.js: PASS",
+  "offline_frontend_runtime": "CUSTOM human plays e2e4, simulated AI responds b8c6: PASS (not the Python v3 engine)",
+  "actual_python_chess_runtime": "not run here, python-chess unavailable; user Mac integration tests required",
+  "source_of_backend": "feature-mcts-v3-integration ZIP with final CUSTOM entry patch",
+  "source_of_frontend": "ChessMind最终版(3).zip, GUI/UI/API only"
+}
