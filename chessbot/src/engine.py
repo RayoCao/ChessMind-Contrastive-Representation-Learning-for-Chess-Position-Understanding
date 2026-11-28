@@ -29,7 +29,7 @@ LEVEL_LABELS = {
     "L1": "简单",
     "L2": "中等",
     "L3": "困难",
-    "MCTS": "自创（MCTS）",
+    "CUSTOM": "自创算法（v3 增强 Alpha-Beta）",
 }
 
 # 让界面/命令行可以传中文或英文
@@ -37,7 +37,9 @@ _ALIASES = {
     "L1": "L1", "简单": "L1", "EASY": "L1",
     "L2": "L2", "中等": "L2", "MEDIUM": "L2",
     "L3": "L3", "困难": "L3", "HARD": "L3",
-    "MCTS": "MCTS", "自创": "MCTS", "MCTS自创": "MCTS",
+    "CUSTOM": "CUSTOM", "V3": "CUSTOM", "自创": "CUSTOM",
+    "自创V3": "CUSTOM", "自研增强搜索": "CUSTOM",
+    "MCTS": "MCTS", "MCTS自创": "MCTS",  # internal legacy engine for reproducible G3
 }
 
 FIELDS = ("move", "score", "depth", "nodes", "ms")
@@ -50,7 +52,7 @@ class EngineError(RuntimeError):
 def normalize_level(name):
     key = str(name).strip().upper()
     key = _ALIASES.get(key) or _ALIASES.get(str(name).strip()) or key
-    if key not in LEVEL_LABELS:
+    if key not in LEVEL_LABELS and key != "MCTS":  # historical internal label
         raise EngineError("未知难度：%r（可选：%s）" % (name, " / ".join(LEVEL_LABELS)))
     return key
 
@@ -157,9 +159,16 @@ def _load_evaluator(use_cache=True, fast_path=True):
     return material_eval, "fallback(material)  ← 没找到 src/evaluate.py"
 
 
-def _load_mcts():
+def _load_mcts(variant="v1"):
+    """Select the requested MCTS implementation without changing the v1 default."""
+    key = str(variant).lower()
+    names = {"v1": "mcts", "1": "mcts", "v2": "mcts_v2", "2": "mcts_v2",
+             "v3": "mcts_v3", "3": "mcts_v3"}
+    if key not in names:
+        raise EngineError("未知 MCTS variant：%s" % variant)
+    name = names[key]
     for importer in (_import_from_package, _import_absolute):
-        mod = importer("mcts")
+        mod = importer(name)
         if mod is not None:
             return mod
     return None
@@ -225,33 +234,38 @@ class Engine:
 
 
 class MCTSEngine:
-    """D 的 mcts.py 的包装层：一样满足 choose() 五字段约定。"""
+    """Common five-field wrapper for the final custom and historical MCTS engines."""
 
-    def __init__(self, module, cfg):
-        self.name = "MCTS"
-        self.label = LEVEL_LABELS["MCTS"]
+    def __init__(self, module, cfg, name="MCTS"):
+        self.name = name
+        self.label = LEVEL_LABELS.get(name, "历史 MCTS（实验复现专用）")
         self._mod = module
         self.cfg = dict(cfg or {})
-        self.evaluator_source = "src.mcts"
+        variant = str(self.cfg.get("variant", "v1")).lower()
+        self.variant = variant
+        self.evaluator_source = {"v2": "src.mcts_v2", "2": "src.mcts_v2",
+                                 "v3": "src.mcts_v3", "3": "src.mcts_v3"}.get(variant, "src.mcts")
         self._impl = self._build(module)
 
     def _build(self, mod):
         cls = getattr(mod, "MCTS", None)
         if isinstance(cls, type):
-            for kwargs in (self.cfg, {}):
-                try:
-                    return cls(**kwargs)
-                except TypeError:
-                    continue
+            # 只传构造函数认得的键：v1/v2 的参数字集不同，直接 **cfg 会 TypeError
+            import inspect
             try:
-                return cls()
+                params = set(inspect.signature(cls.__init__).parameters) - {"self"}
+            except (TypeError, ValueError):
+                params = set()
+            kwargs = {k: v for k, v in self.cfg.items() if k in params}
+            try:
+                return cls(**kwargs)
             except Exception as exc:
-                raise EngineError("src/mcts.py 的 MCTS 类实例化失败：%s" % exc)
+                raise EngineError("%s 的 MCTS 类实例化失败：%s" % (self.evaluator_source, exc))
         for attr in ("choose", "search_best", "mcts_choose"):
             fn = getattr(mod, attr, None)
             if callable(fn):
                 return fn
-        raise EngineError("src/mcts.py 里既没有 MCTS 类，也没有 choose()/search_best() 函数")
+        raise EngineError("MCTS 模块里既没有 MCTS 类，也没有 choose()/search_best() 函数")
 
     def choose(self, board, time_limit=None):
         impl = self._impl
@@ -266,11 +280,36 @@ class MCTSEngine:
         return result
 
     def describe(self):
-        return {"engine": "MCTS", "label": self.label,
+        """只报"这一版真正用到"的参数，避免 v1 顶着 v2 的配置误导排查。"""
+        info = {"engine": self.name, "label": self.label, "variant": self.variant,
                 "evaluator": self.evaluator_source}
+        if self.variant in ("v2", "2", "v3", "3"):
+            info.update({
+                "tactical_guard": bool(self.cfg.get("tactical_guard", False)),
+                "root_candidates": self.cfg.get("root_candidates"),
+                "root_depth": self.cfg.get("root_depth"),
+                "root_qs": self.cfg.get("root_qs"),
+                "leaf_depth": self.cfg.get("leaf_depth"),
+                "selection": self.cfg.get("selection"),
+            })
+            if self.variant in ("v3", "3"):
+                info.update({
+                    "max_root_depth": self.cfg.get("max_root_depth"),
+                    "deep_top": self.cfg.get("deep_top"),
+                    "rep_penalty": self.cfg.get("rep_penalty"),
+                    "leaf_qs_tactical": self.cfg.get("leaf_qs_tactical"),
+                    "use_mcts": self.cfg.get("use_mcts", True),
+                })
+        else:
+            info.update({
+                "simulations": self.cfg.get("simulations"),
+                "rollout_depth": self.cfg.get("rollout_depth"),
+                "c": self.cfg.get("c"),
+            })
+        return info
 
     def __repr__(self):
-        return "<Engine MCTS>"
+        return "<Engine %s>" % self.name
 
 
 def _check_contract(result, name):
@@ -299,13 +338,25 @@ def build_engine(level, config_path=None, cfg=None, evaluator=None):
     if cfg is None:
         cfg = load_config(config_path or _default_config_path())
 
-    if name == "MCTS":
-        mod = _load_mcts()
+    if name in ("MCTS", "CUSTOM"):
+        # CUSTOM is the *only* user-facing custom engine. Its fixed profile
+        # reproduces the 16-game v3 Prior-only experiment (not MCTS rollouts).
+        # The historical MCTS name remains available internally so official
+        # G3 data can still be reproduced without silently changing engines.
+        mcts_cfg = dict(cfg.get("mcts") or {})
+        if name == "CUSTOM":
+            profile = cfg.get("custom_v3")
+            if not isinstance(profile, dict) or not profile:
+                raise EngineError("缺少最终自创算法 custom_v3 配置")
+            mcts_cfg.update(profile)
+            if (str(mcts_cfg.get("variant", "")).lower() != "v3"
+                    or mcts_cfg.get("use_mcts") is not False
+                    or str(mcts_cfg.get("selection", "")).lower() != "prior"):
+                raise EngineError("CUSTOM 必须使用 v3 + prior-only，不能退回旧版")
+        mod = _load_mcts(mcts_cfg.get("variant", "v1"))
         if mod is None:
-            raise EngineError(
-                "MCTS 需要 src/mcts.py（D 负责），现在还没交付；"
-                "先用 build_engine('L3') 占位，等 D 交文件后再跑 G3 组实验。")
-        return MCTSEngine(mod, cfg.get("mcts") or {})
+            raise EngineError("算法文件缺失：请检查 src/mcts.py 或 mcts_v3.py")
+        return MCTSEngine(mod, mcts_cfg, name=name)
 
     if evaluator is not None:
         ev, source = evaluator, "injected"
