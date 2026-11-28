@@ -51,12 +51,9 @@ evaluation:
   # D 的 eval_weights.json 是唯一生效来源；此处仅给团队展示相同数值。
   weights: {material: 1.0, pst: 1.0, mobility: 2.0}
 
-# 自创算法：三个版本，用 variant 切换（默认 v1 不变）
-#   v1 = D 的 mcts.py（随机 rollout，**论文 G3 的官方数据就是用 v1 跑的**）
-#   v2 = C 的 mcts_v2.py：修掉三个性能瓶颈 + 战术引导
-#        （一步杀直判 / 根候选 top-k / depth-2 浅层校验 / 叶值静态评估 / PUCT 先验）
-# 默认保持 v1，避免有人重跑 G3 时悄悄换了算法导致数字对不上；
-# 要跑改进版就把它改成 v2，或直接用 tools/g6_benchmark.py（脚本内部会切）。
+# 历史 G3 实验复现参数（内部使用；不在 GUI 自创算法列表中显示）
+# 2026-11-20 官方 G3 使用 MCTS v1。保留旧代码和结果，避免改变历史实验口径。
+# 当前用户可选的唯一自创算法是下方 custom_v3 / build_engine("CUSTOM")。
 mcts:
   variant: v1
   simulations: 2000
@@ -79,3 +76,17 @@ mcts:
   rep_penalty: 60
   leaf_qs_tactical: true
   # 以上为 MCTS v3 参数
+
+# GUI 唯一的自创算法：v3 Prior-only + Iterative Deepening。
+# 对应 2026-11-28 的 G6C 16 局：5胜8平3负，得分率56.25%。
+# 不是执行 MCTS 模拟的版本；真正使用增强 Alpha-Beta 根搜索。
+# 未列出的通用参数继承自上方历史 mcts 配置。
+custom_v3:
+  variant: v3
+  use_mcts: false
+  selection: prior
+  root_depth: 3
+  max_root_depth: 6
+  deep_top: 8
+  root_candidates: 8
+  rep_penalty: 60
