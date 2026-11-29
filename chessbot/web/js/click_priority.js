@@ -1,22 +1,23 @@
 /**
- * 棋盘点击的命中优先级（纯函数，浏览器与 Node 测试共用）。
+ * Click-hit priority for the board (pure function, shared by the browser and the
+ * Node tests).
  *
- * 背景：棋子网格高出棋盘一大截，点「落点格」时视线经常先穿过
- * 旁边的棋子，raycast 按距离排序会把命中判给棋子 —— 表现为
- * 「还没选就变成选棋子」或「点落点没反应」。
+ * Background: piece meshes stand far above the board surface, so the ray to a
+ * destination square often passes through a neighbouring piece first. Sorting
+ * by distance then hands the hit to the piece — which reads as "it selected a
+ * piece instead of moving" or "clicking the target does nothing".
  *
- * 修复策略：scene 会额外拾取一次「棋盘格」（boardSquare），
- * 这里按以下优先级决定行为：
- *   1. 已选中棋子，且命中的格子是合法落点           → 走子
- *   2. 已选中棋子，棋盘格拾取是合法落点（被挡住时） → 走子
- *   3. 命中的格子有本方棋子（可选中）               → 选中
- *   4. 没点到棋子，但棋盘格有本方棋子               → 选中
- *   5. 其余                                         → 取消选中
+ * Fix: the scene also raycasts the board plane (boardSquare). Priority:
+ *   1. a piece is selected and the hit square is legal        -> move
+ *   2. a piece is selected and boardSquare is legal (occluded) -> move
+ *   3. the hit square holds a friendly piece                  -> select
+ *   4. no piece hit, but boardSquare holds a friendly piece    -> select
+ *   5. anything else                                          -> clear
  *
- * @param {string|null} square   综合拾取（棋子优先）得到的格子
- * @param {{boardSquare?: string|null}|undefined} info  附加的棋盘格拾取结果
- * @param {string|null} selected 当前已选中的格子
- * @param {Record<string, string[]>} legal 合法着法表 {起点: [落点...]}
+ * @param {string|null} square   square from the combined pick (pieces first)
+ * @param {{boardSquare?: string|null}|undefined} info  extra board-plane hit
+ * @param {string|null} selected currently selected square
+ * @param {Record<string, string[]>} legal legal moves {from: [to...]}
  * @returns {{kind:"move",from:string,to:string}|{kind:"select",square:string}|{kind:"clear"}}
  */
 export function resolveSquareClick(square, info, selected, legal) {
