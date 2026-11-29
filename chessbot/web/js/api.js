@@ -1,13 +1,13 @@
 /**
  * Thin JSON API client for the local ChessMind server.
  *
- * 双模式：
- *   · server  —— 本机跑着 `python main.py` 时，走真实引擎
- *   · offline —— 服务器不可达（静态托管 / 直接双击 html）时，自动切到
- *                纯浏览器端引擎（js/local_engine.js），功能不减
+ * Two modes:
+ *   · server  — a local `python main.py` is running, so use the real engine
+ *   · offline — the server is unreachable (static hosting / opened from disk),
+ *               so fall back to the in-browser engine (js/local_engine.js)
  *
- * 探测规则：启动时请求 /api/ping（1.2s 超时）；URL 加 ?engine=offline
- * 或 ?engine=server 可以强制指定。
+ * Detection: probe /api/ping on boot (1.2 s timeout). Append ?engine=offline
+ * or ?engine=server to the URL to force one of them.
  */
 import { offlineApi } from "./local_engine.js?v=52";
 
@@ -102,7 +102,7 @@ export const api = {
   ping: () => dispatch("ping"),
 };
 
-/** 当前引擎模式："server" | "offline"（在第一次调用后才有值） */
+/** Current engine mode: "server" | "offline" (set after the first call) */
 export function apiMode() {
   return backend().then(() => mode);
 }

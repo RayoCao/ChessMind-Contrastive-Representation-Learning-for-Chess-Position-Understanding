@@ -11,8 +11,9 @@ import * as THREE from "three";
 /* Materials                                                                  */
 /* -------------------------------------------------------------------------- */
 export function createMaterials() {
-  // 象牙棋子：偏暖的抛光骨瓷。之前 roughness 0.42 + sheen 0.35 会让表面
-  // 蒙一层"奶粉感"，现在降低面粗糙度、把清漆拉起来，才有温润的釉光。
+  // Ivory pieces: warm polished bone china. The old roughness 0.42 + sheen 0.35
+  // put a powdery film over the surface; lower roughness and a stronger clearcoat
+  // give the soft glaze instead.
   const ivory = new THREE.MeshPhysicalMaterial({
     color: 0xe7d5b4,
     roughness: 0.26,
@@ -25,7 +26,7 @@ export function createMaterials() {
     envMapIntensity: 0.7,
   });
 
-  // 黑棋：黑曜石。深、润、高光锋利。
+  // Black pieces: obsidian. Deep, wet, with a sharp highlight.
   const obsidian = new THREE.MeshPhysicalMaterial({
     color: 0x121820,
     roughness: 0.24,
@@ -164,34 +165,34 @@ function geometryFor(type) {
 }
 
 /* Knight ------------------------------------------------------------------
-   Staunton 骑士的辨识度全在侧面轮廓：颈粗 → 头更粗且前探 → 口鼻细并向下弯。
+   A Staunton knight is recognizable from its side profile: a thick neck,
+   broader head angled forward, and a narrow muzzle curving down.
 
-   试过三种做法：等大球堆（鼓包）、侧影挤出（变薄片）、球链（有台阶）。
-   最终用 TubeGeometry：沿中心线生成管，再按参数 t 把每个顶点相对中心线
-   缩放成目标半径 —— 变半径的管，颈/头/口鼻是一张连续曲面，没有接缝。
+   A variable-radius TubeGeometry builds the neck, head and muzzle as one
+   continuous surface instead of overlapping primitive shapes.
    ---------------------------------------------------------------------- */
 const KNIGHT_SPINE = [
-  // [x, y, z, 半径]
+  // [x, y, z, radius]
   [0, 0.020, -0.004, 0.160],
   [0, 0.230, 0.022, 0.140],
   [0, 0.350, 0.050, 0.120],
   [0, 0.455, 0.082, 0.114],
   [0, 0.548, 0.122, 0.130],
-  [0, 0.610, 0.180, 0.146],  // 头最粗处（面颊）
+  [0, 0.610, 0.180, 0.146],  // widest part of the head (cheek)
   [0, 0.622, 0.250, 0.128],
-  [0, 0.596, 0.315, 0.100],  // 鼻梁
+  [0, 0.596, 0.315, 0.100],  // bridge of the nose
   [0, 0.552, 0.376, 0.086],
-  [0, 0.512, 0.430, 0.072],  // 鼻端
+  [0, 0.512, 0.430, 0.072],  // tip of the muzzle
 ];
 
-/* 沿一条中心线生成「变半径」的管：先建半径 1 的 TubeGeometry，
-   再把每个顶点相对中心线缩放成目标半径，得到一张连续曲面。 */
+/* Build a variable-radius tube along a centerline, starting from a radius-1
+   TubeGeometry and scaling each vertex toward its target local radius. */
 function taperedTube(spine, { tubular = 48, radial = 18, scaleX = 1, scaleY = 1 } = {}) {
   const pts = spine.map(([x, y, z]) => new THREE.Vector3(x, y, z));
   const radii = spine.map((v) => v[3]);
   const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
 
-  // 控制点各自在曲线上的弧长参数，用来对齐半径
+  // arc-length parameter of each control point, used to align the radii
   const SAMPLES = 200;
   const us = pts.map((target) => {
     let best = 0;
@@ -232,7 +233,7 @@ function taperedTube(spine, { tubular = 48, radial = 18, scaleX = 1, scaleY = 1 
   return geo;
 }
 
-/* 鬃毛的一条脊：贴着颈后表面，从枕部一路延伸到颈底 */
+/* One ridge of the mane: hugs the back of the neck, from poll to base */
 const KNIGHT_MANE_SPINE = [
   [0, 0.698, 0.094, 0.026],
   [0, 0.598, 0.050, 0.038],
@@ -324,15 +325,15 @@ export function buildPiece(type, color, materials, options = {}) {
   if (type === "n") {
     add(parts.base, bodyMat, [0, 0, 0]);
 
-    // 颈 → 头 → 口鼻：一根变半径的连续管
-    // 横向压窄：马的脑袋不是圆管，左右要窄、上下要高
+    // neck -> head -> muzzle: one variable-radius tube
+    // squeeze sideways: a horse head is narrow left-to-right, tall top-to-bottom
     add(parts.body, bodyMat, [0, 0, 0]).scale.set(0.86, 1.0, 1.02);
     add(parts.capNose, bodyMat, [0, 0.512, 0.420]).scale.set(0.94, 1.0, 0.8);
 
-    // 下颌：给嘴部一个向下的收口
+    // jaw: pull the muzzle down to a taper
     add(parts.jaw, bodyMat, [0, 0.470, 0.340]).scale.set(0.80, 0.46, 1.05);
 
-    // 鬃毛：一条贴着颈后的薄脊
+    // mane: a thin ridge along the back of the neck
     add(parts.mane, bodyMat, [0, 0, 0]);
 
     for (const side of [1, -1]) {

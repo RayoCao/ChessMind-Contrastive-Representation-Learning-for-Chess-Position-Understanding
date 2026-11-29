@@ -48,13 +48,13 @@ function matrixToMap(matrix) {
 }
 
 /**
- * 手绘影棚环境贴图（equirect，1024×512）。
+ * Hand-drawn studio environment map (equirect, 1024x512).
  *
- * 为什么不用现成的 RoomEnvironment：那个棚四面都是白墙，环境没有暗部，
- * 反射到漆面上就是一片均匀的白 → 观感发灰、发糊、没有"光泽"。
- * 想要烤漆质感，环境里必须有明确的明暗结构：
- *   上半球暖白天光（漫射）、地平线一条暗带、下半球近黑（地面），
- * 再加两块柔光箱（左上暖、右上冷偏白）制造镜面高光。
+ * Why not the stock RoomEnvironment: that room is white on all sides, so the
+ * environment has no shadows and the lacquer reflects one even sheet of white —
+ * grey, muddy, no gloss. A lacquered finish needs structure in the environment:
+ * a warm white sky above, a dark band at the horizon, near-black ground below,
+ * plus two softboxes (warm upper-left, cool upper-right) for the specular hits.
  */
 function makeStudioEnvTexture() {
   const w = 1024;
@@ -64,10 +64,11 @@ function makeStudioEnvTexture() {
   canvas.height = h;
   const ctx = canvas.getContext("2d");
 
-  // 关键：平放的棋盘法线处处相同，反射方向只随"看的角度"变化，
-  // 所以环境里若是大片亮区，整块棋盘会被一起抬成灰板（这就是之前的毛病）。
-  // 做法是只留一条很窄的亮带（对应 39°~46° 反射角），光带就会在棋盘
-  // 中后段落成一条位置明确的高光，而不是一层均匀的白。
+  // Key point: a flat board has the same normal everywhere, so the reflection
+  // direction only depends on the viewing angle. A large bright area lifts the
+  // whole board to grey (the old bug). Keep one narrow bright band instead (the
+  // 39-46 degree reflection angles) so the light lands as one located highlight
+  // on the far half of the board rather than an even wash.
   const sky = ctx.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0.0, "#14110d");
   sky.addColorStop(0.1, "#2a241d");
@@ -82,7 +83,7 @@ function makeStudioEnvTexture() {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 
-  // 两块柔光箱，落在棋盘的主要反射角上
+  // Two softboxes, placed on the board's main reflection angles
   const softbox = (cx, cy, rx, ry, alpha, tint) => {
     const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, Math.max(rx, ry));
     g.addColorStop(0, `rgba(${tint},${alpha})`);
@@ -100,7 +101,7 @@ function makeStudioEnvTexture() {
   };
   softbox(w * 0.3, h * 0.235, 210, 52, 0.9, "255,250,236");
   softbox(w * 0.72, h * 0.26, 150, 44, 0.55, "236,243,255");
-  // 侧后一束暖金，给金色镶边一点火气
+  // A warm gold beam from the side, to put some fire in the gold inlay
   softbox(w * 0.95, h * 0.36, 90, 70, 0.45, "255,214,158");
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -144,7 +145,7 @@ export class ChessScene {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.9;   // 材质变深后回调一点，整体仍比 0.92 那版暗
+    renderer.toneMappingExposure = 0.9;   // dialled back after the darker materials, still below the 0.92 build
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer = renderer;
 
@@ -161,7 +162,7 @@ export class ChessScene {
     controls.target.set(0, 0.5, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    // 平移：右键拖动 / 双指。左键留给「选中棋子 / 走子」。
+    // Pan: right-drag / two fingers. Left button is reserved for select and move.
     controls.enablePan = true;
     controls.screenSpacePanning = true;
     controls.panSpeed = 0.7;
@@ -175,17 +176,18 @@ export class ChessScene {
     this.controls = controls;
 
     this.materials = createMaterials();
-    // 棋盘追求的是「高级棋具」的观感：浅格是暖象牙色的大理石/树脂，
-    // 深格是深青黑烤漆，边框是钢琴黑镜面。三者共同点是 —— 必须有清漆层
-    // （clearcoat）和较低的面粗糙度，才会反射出影棚的高光；纯 roughness
-    // 调到 0.5 左右就会变成"塑料块"。
+    // The board aims at fine chess-set finish: warm ivory marble/resin for the
+    // light squares, deep teal-black lacquer for the dark ones, piano-black gloss
+    // for the frame. All three need a clearcoat and low surface roughness to pick
+    // up the studio highlights; roughness alone around 0.5 reads as plastic.
     this.boardMaterials = {
       light: new THREE.MeshPhysicalMaterial({
         color: 0xdccba9,
         roughness: 0.42,
         metalness: 0.0,
-        // 平放的格面法线处处一致，清漆一高，整块棋盘会被环境反射均匀抬亮成灰板。
-        // 所以格子走"缎面漆"（低清漆 + 中等粗糙度），镜面高光交给边框倒角和棋子。
+        // A flat face has one normal, so a strong clearcoat lifts the whole board
+        // evenly into grey. Squares therefore get a satin finish (low clearcoat,
+        // medium roughness); the mirror highlights belong to bevels and pieces.
         clearcoat: 0.36,
         clearcoatRoughness: 0.32,
         envMapIntensity: 0.5,
@@ -241,22 +243,23 @@ export class ChessScene {
   }
 
   setupEnvironment() {
-    // 之前用 RoomEnvironment（四面白墙的室内棚），环境里几乎没有暗部，
-    // 反射进漆面就是一层均匀的白，观感「雾蒙蒙、没光泽」。
-    // 这里换成手绘的 equirect 影棚：上方暖白天光 + 一道暗地平线 + 两块柔光箱。
-    // 漆面会反射出「上亮下暗」的渐变和两条高光，这才是烤漆/大理石的质感来源。
+    // The old RoomEnvironment had almost no shadows, so the lacquer reflected one
+    // even white sheet and read hazy and dull. This hand-drawn equirect studio has
+    // a warm sky, a dark horizon line and two softboxes, so the finish reflects a
+    // bright-to-dark gradient plus two highlights — that is what sells lacquer.
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.envTexture = pmrem.fromEquirectangular(makeStudioEnvTexture()).texture;
     this.scene.environment = this.envTexture;
-    // 环境光只负责"填暗部 + 出高光"，别让它抢主光。
+    // Ambient only fills the shadows and adds highlights; it must not outfight the key.
     this.scene.environmentIntensity = 0.62;
     pmrem.dispose();
   }
 
   setupLights() {
     const scene = this.scene;
-    // 亮度总量保持克制，把「对比」交给材质：主光压低一点、补光更冷更弱，
-    // 漆面才不会被环境填平（填平 = 没光泽 = 塑料感）。
+    // Keep total brightness restrained and let the materials carry contrast: a
+    // lower key and a weaker, cooler fill keep the lacquer from being flattened
+    // (flattened = no gloss = plastic).
     scene.add(new THREE.HemisphereLight(0xc6d8ef, 0x241a10, 0.22));
 
     const key = new THREE.DirectionalLight(0xfff3e2, 1.5);
@@ -283,15 +286,16 @@ export class ChessScene {
     top.position.set(0, 10, -9);
     scene.add(top);
 
-    // 窄口高光：专门给清漆层做镜面反射点，位置偏离中轴，让高光落在边角上，
-    // 棋盘中间就不会出现一整片死白。
+    // Narrow highlight: a specular point for the clearcoat, offset from the axis
+    // so the hotspot lands on an edge instead of blowing out the board centre.
     const spec = new THREE.PointLight(0xfff6e6, 6, 18, 2);
     spec.position.set(2.6, 6.4, 2.2);
     scene.add(spec);
     this.specLight = spec;
 
-    // 品牌色（青/紫）只做"边缘一点点色温差"，强度必须小：
-    // 之前 20 的青色点光会在棋盘左后打出一块青色光斑，看着像污渍。
+    // Brand colours (teal/violet) are a slight colour-temperature difference at the
+    // edges only, and must stay weak: intensity 20 used to throw a teal pool on
+    // the back-left of the board that looked like a stain.
     const rim = new THREE.PointLight(0x2fe0c8, 5, 26, 2);
     rim.position.set(-8.5, 6.5, -9.5);
     scene.add(rim);
@@ -335,8 +339,9 @@ export class ChessScene {
       root.add(trim);
     }
 
-    // 格子之间留 0.018 的缝，倒角给到 0.018 —— 倒角是整个棋盘"有光泽"的关键：
-    // 平的格面反射是均匀的（看起来必然发闷），是边缘那一圈圆角在挂高光。
+    // 0.018 gap between squares, 0.018 bevel — the bevel is what makes the board
+    // look polished: a flat face reflects evenly (always dull), the rounded edge
+    // is what catches the highlight.
     const squareGeometry = new RoundedBoxGeometry(0.982, 0.062, 0.982, 2, 0.018);
     for (let row = 0; row < 8; row += 1) {
       for (let file = 0; file < 8; file += 1) {
@@ -407,8 +412,9 @@ export class ChessScene {
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(30, 64),
       new THREE.MeshStandardMaterial({
-        // 地面是画面里面积最大的"背景"，太暗会让整块舞台发闷，
-        // 但也不能亮到抢棋盘。目标：接近页面本身的米白（#f6f2e9）略深一档。
+        // The floor is the largest surface in frame: too dark and the whole stage
+        // goes dead, too bright and it competes with the board. Target: roughly the
+        // page cream (#f6f2e9), one step deeper.
         color: 0xf7f0e2,
         emissive: 0xe8dfcc,
         emissiveIntensity: 0.26,
@@ -511,11 +517,12 @@ export class ChessScene {
       let object = hits[0].object;
       while (object && !object.userData.square) object = object.parent;
       const hitSquare = object?.userData.square ?? null;
-      // 关键修复：棋子是立体的、朝相机方向高出棋盘一大截，
-      // 点「落点格」时视线经常先穿过旁边棋子的网格 —— 按距离排序会把
-      // 命中判给那枚棋子，表现为"还没选就变成选棋子/点不动"。
-      // 所以这里额外单独拾取一次棋盘格，把两个候选都交给上层，
-      // 由上层按"是否是合法落点"来决定优先级。
+      // The fix that matters: pieces are solid and stand far above the board
+      // toward the camera, so the ray to a destination square often crosses a
+      // neighbouring piece. Distance sorting then awards the hit to that piece,
+      // which reads as "it selected a piece instead of moving". So the board plane
+      // is raycast separately and both candidates go up, where the legal-move
+      // check decides the priority.
       let boardSquare = null;
       const boardHits = this.raycaster.intersectObjects([...this.squareMeshes.values()], false);
       if (boardHits.length) {
@@ -540,7 +547,8 @@ export class ChessScene {
         while (object && !object.userData.square) object = object.parent;
         square = object?.userData.square ?? null;
       }
-      // 悬停同理：已选中棋子时，视线被棋子挡住的合法落点也应该显示手型
+      // Same for hover: with a piece selected, a legal target hidden behind a
+      // piece should still show the pointer cursor
       if (!square && this.legalTargets && this.legalTargets.size) {
         const boardHits = this.raycaster.intersectObjects([...this.squareMeshes.values()], false);
         if (boardHits.length) {
@@ -586,14 +594,15 @@ export class ChessScene {
 
   frameCamera(animate = true) {
     const aspect = this.camera.aspect || 1;
-    // 按舞台宽高比分级取景：宽屏（舞台更扁）收近一点，让棋盘在面板里占得住；
-    // 越接近竖屏越要往后退，否则前角会被工具条和面板边缘吃掉。
+    // Framing scales with the stage aspect ratio: a wide stage moves closer so the
+     // board holds its panel; the closer to portrait, the further back, otherwise the
+     // near corner is eaten by the toolbar and the panel edge.
     const base = aspect >= 1.2 ? 21.6 : aspect >= 1.0 ? 22.2 : aspect >= 0.8 ? 23.0 : 23.8;
     const distance = base + (this.lowPower ? 1.2 : 0);
-    // 抬高俯角（0.8 → 0.98，约 50°）：棋盘更接近"从上往下看"，
-    // 后排棋子不再互相遮挡，也让棋盘投影更接近正方形。
+    // Raise the pitch for a more top-down view, reducing rear-piece overlap
+    // and keeping the projected board closer to a square.
     const direction = new THREE.Vector3(0.42, 0.98, 0.72).normalize();
-    // 视点略微下移 → 棋盘在画面里上抬一点，给底部工具条留出空间。
+    // Lower the look-at point slightly: the board rises in frame, clearing the dock.
     const target = new THREE.Vector3(0, -0.6, 0);
     const position = target.clone().add(direction.multiplyScalar(distance));
     if (!animate) {
@@ -797,20 +806,20 @@ export class ChessScene {
   /* ---------------------------------------------------------------------- */
   select(square, targets = []) {
     this.selected = square;
-    this.legalTargets = new Set(targets);   // Set：悬停与命中判定要用 O(1) 查询
+    this.legalTargets = new Set(targets);   // Set: O(1) lookups for hover and hits
     this.selectionGroup.clear();
     if (!square) return;
 
-    // 关键：所有高亮都关掉深度测试（depthTest=false）+ 高 renderOrder。
-    // 之前 y=0.041 只是比棋盘面高 6 毫米，在斜视角下会被格子表面吃掉，
-    // 表现就是"选中了但看不见、落点只有一颗极淡的小点"。
+    // All highlights disable depth testing and use a high renderOrder. At y=0.041
+    // they sat only 6 mm above the board and were eaten by the square surface at a
+    // shallow angle, so selection was invisible and targets were a faint dot.
     const OVERLAY = {
       depthTest: false,
       depthWrite: false,
       transparent: true,
-      // 必须双面：boardRoot 自身带旋转，PlaneGeometry 用默认 FrontSide 时
-      // 法线会被转到背对相机的方向，整块高亮直接被背面剔除掉——
-      // 这也是之前"选中了但屏幕上看不见"的真正原因。
+      // Must be double-sided: boardRoot is rotated, so with PlaneGeometry's default
+      // FrontSide the normal faces away from the camera and the highlight is culled
+      // entirely — the real reason selection was invisible on screen.
       side: THREE.DoubleSide,
     };
     const addPlane = (geo, mat, x, z, y, order) => {
@@ -824,7 +833,7 @@ export class ChessScene {
 
     const world = squareToWorld(square);
 
-    // ① 选中格：深青色实底 + 白色粗边框
+    // (1) Selected square: solid deep teal with a thick white outline
     addPlane(
       new THREE.PlaneGeometry(0.92, 0.92),
       new THREE.MeshBasicMaterial({ color: 0x0e9e8c, opacity: 0.58, ...OVERLAY }),
@@ -840,13 +849,13 @@ export class ChessScene {
       addPlane(new THREE.PlaneGeometry(w, h), edgeMat, world.x + dx, world.z + dz, 0.062, 101);
     }
 
-    // ② 落点：深墨绿实心圆 + 白色外环，尺寸放大到格子的 1/3
+    // (2) Target: solid deep-green disc with a white ring, sized to a third of the square
     for (const target of targets) {
       const tw = squareToWorld(target);
       const occupied = this.pieces.has(target);
 
       if (occupied) {
-        // 可吃子：粗空心环（深墨绿）+ 白色细外环
+        // Capture: thick hollow ring (deep green) plus a thin white outer ring
         addPlane(
           new THREE.RingGeometry(0.27, 0.42, 44),
           new THREE.MeshBasicMaterial({ color: 0xe09420, opacity: 1.0, ...OVERLAY }),
@@ -858,7 +867,7 @@ export class ChessScene {
           tw.x, tw.z, 0.068, 103,
         );
       } else {
-        // 空档：实心圆 + 白色外环
+        // Empty: solid disc plus a white outer ring
         addPlane(
           new THREE.CircleGeometry(0.17, 40),
           new THREE.MeshBasicMaterial({ color: 0xe09420, opacity: 1.0, ...OVERLAY }),

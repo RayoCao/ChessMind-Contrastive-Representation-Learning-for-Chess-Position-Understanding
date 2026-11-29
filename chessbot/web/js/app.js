@@ -1,8 +1,8 @@
-import { api, apiMode } from "./api.js?v=52";
-import { resolveSquareClick } from "./click_priority.js?v=52";
-import { ChessScene } from "./scene.js?v=52";
-import { drawEvalChart, drawLossChart, drawBenchChart, drawG4Chart, drawLatencyChart } from "./charts.js?v=52";
-import { createLab } from "./lab.js?v=52";
+import { api, apiMode } from "./api.js?v=57";
+import { resolveSquareClick } from "./click_priority.js?v=57";
+import { ChessScene } from "./scene.js?v=57";
+import { drawEvalChart, drawLossChart, drawBenchChart, drawG4Chart, drawLatencyChart } from "./charts.js?v=57";
+import { createLab } from "./lab.js?v=57";
 
 /* ========================================================================== */
 /* Constants                                                                  */
@@ -17,9 +17,8 @@ const LEVEL_META = {
   L3: { title: "Master", code: "L3", badge: "EXPERT", subtitle: "Negamax · TT · quiescence · depth 5", short: "depth 5",
         blurb: "Negamax search with transposition tables and quiescence search.", nodes: "10k",
         depth: "5", cap: "10k", time: "1.9 s", tags: ["Alpha-Beta", "TT + quiescence"] },
-  // 仅作元数据保留：界面已不再暴露 L3D（它是 8 秒/50 万节点的超规档，
-  // 作业的实时性红线是 2 秒；dev 分支的后端也没有这一档）。
-  // 保留定义是为了兼容旧会话里可能出现的 engine.level === "L3D"。
+  // Metadata only: the UI does not expose L3D (8 s / 500k nodes). The current
+  // backend does not offer it as a normal level. Kept for legacy session labels.
   L3D: { title: "Grandmaster", code: "L3D", badge: "DEEP", subtitle: "Deep selective · 8 s", short: "deep",
         blurb: "Eight-second search with check extensions and delta pruning. Built for the macOS Chess challenge.", nodes: "500k",
         depth: "12", cap: "500k", time: "8 s", tags: ["Check extension", "Delta pruning"] },
@@ -130,7 +129,7 @@ const Sound = {
     if (!ctx) return;
     const now = ctx.currentTime;
     const master = ctx.createGain();
-    master.gain.value = 0.16;   // 原来 0.045，实际设备上几乎听不见
+    master.gain.value = 0.16;   // was 0.045 — inaudible on real speakers
     master.connect(ctx.destination);
     const tone = (freq, start, duration, type = "sine", volume = 1) => {
       const osc = ctx.createOscillator();
@@ -181,7 +180,7 @@ async function boot() {
   const scene = new ChessScene(canvas, { onSquareClick: handleSquareClick });
   S.scene = scene;
   scene.init();
-  // 测试钩子：tools/test_web3d.py 的探针从这里拿内部状态
+  // Test hook: the probe in tools/test_web3d.py reads internal state here
   window.__cm = { S, scene, api, handleSquareClick, attemptMove, startH2M };
 
   try {
@@ -213,7 +212,7 @@ async function boot() {
   buildArenaSelects();
   buildSideSegment();
   updatePanelMode();
-  // 落地页 = 首页 dashboard（不直接进棋盘）
+  // Landing page is the dashboard, not the board
   setView("home");
   window.setTimeout(() => $("#loader")?.classList.add("is-done"), 380);
   window.setTimeout(() => $("#loader")?.remove(), 1500);
@@ -613,8 +612,8 @@ function buildArenaSelects() {
 
 function updatePanelMode() {
   const isArena = S.panelMode === "m2m";
-  // 人机页只留「Human vs AI」，机机页只留「AI vs AI」——两个入口是不同的产品页面，
-  // 不该在页内还能互相切换（切换统一回首页选）。
+  // The human page only offers Human vs AI, the arena page only AI vs AI — they
+  // are separate product pages, so switching happens on the home screen only.
   $$(".mode-switch button").forEach((button) => {
     const isCurrent = button.dataset.mode === S.panelMode;
     button.hidden = !isCurrent;
@@ -633,7 +632,7 @@ function renderArena() {
   const game = S.game;
   const isArena = game?.mode === "m2m";
   const running = S.arena.running && isArena && game?.status === "playing";
-  // 按钮文案：运行中→Pause；已下过棋但暂停→Resume；还没开始→Start match
+  // Button label: running -> Pause; paused after moves -> Resume; fresh -> Start match
   const played = (game?.history || []).length > 0;
   if (label) {
     label.textContent = running ? "Pause"
@@ -692,8 +691,9 @@ function handleSquareClick(square, info = {}) {
     S.scene.clearSelection();
     return;
   }
-  // 命中优先级：棋子网格高出棋盘一大截，点「落点格」的视线经常先穿过
-  // 旁边的棋子。纯函数 resolveSquareClick 统一决定 走子/选中/取消。
+  // Hit priority: pieces stand well above the board, so the ray toward a target
+  // square often passes through a neighbour first. The pure function
+  // resolveSquareClick decides move / select / clear for every click.
   const decision = resolveSquareClick(square, info, S.selected, S.game?.legal || {});
   if (decision.kind === "move") {
     void attemptMove(decision.from, decision.to);
@@ -817,7 +817,7 @@ async function startH2M() {
   }
 }
 
-/* 只准备局面、不开始对弈：进去看到的是初始棋盘 + 空日志 + 可点的开始按钮 */
+/* Prepare the position without starting: initial board, empty log, Start is live */
 async function prepareArena() {
   const white = { kind: "engine", level: $("#arena-white")?.value || "L2" };
   const black = { kind: "engine", level: $("#arena-black")?.value || "L1" };
@@ -1143,22 +1143,22 @@ function markNav(view) {
 /* -------------------------------------------------------------------------- */
 /* Home dashboard                                                             */
 /* -------------------------------------------------------------------------- */
-const HOME_LEVEL_CN = { L1: "简单", L2: "中等", L3: "困难", CUSTOM: "自创" };
+const HOME_LEVEL_EN = { L1: "Novice", L2: "Adept", L3: "Master", CUSTOM: "Custom" };
 
-/* 首页「当前设置」摘要：跟着下拉实时变，比静态功能清单有用 */
+/* Home summary of the current settings; live-updates with the dropdowns */
 function renderHomeBrief() {
   const el = $("#home-brief");
   if (!el) return;
   const level = $("#home-level")?.value || "L2";
   const side = $("#home-side")?.value || "white";
   const meta = LEVEL_META[level] || {};
-  const sideText = side === "black" ? "你执黑" : side === "random" ? "随机执方" : "你执白";
+  const sideText = side === "black" ? "You play Black" : side === "random" ? "Random side" : "You play White";
   const parts = [
     `<span class="hb-label">CURRENT</span>`,
-    `<b>${HOME_LEVEL_CN[level] || level}</b>`,
-    `<span class="hb-dot"></span><span>深度 ${meta.depth || "—"}</span>`,
-    `<span class="hb-dot"></span><span>${meta.cap || "—"} 节点</span>`,
-    `<span class="hb-dot"></span><span>${meta.time || "—"} / 步</span>`,
+    `<b>${HOME_LEVEL_EN[level] || level}</b>`,
+    `<span class="hb-dot"></span><span>depth ${meta.depth || "—"}</span>`,
+    `<span class="hb-dot"></span><span>${meta.cap || "—"} nodes</span>`,
+    `<span class="hb-dot"></span><span>${meta.time || "—"} / move</span>`,
     `<span class="hb-dot"></span><span class="hb-side">${sideText}</span>`,
   ];
   el.innerHTML = parts.join("");
@@ -1183,7 +1183,7 @@ function bindHome() {
   $("#home-side")?.addEventListener("change", renderHomeBrief);
   renderHomeBrief();
 
-  // 缩略棋盘：纯 CSS 格子 + 棋子字符，不额外加载图片
+  // Thumbnail board: plain CSS squares plus piece glyphs, no image request
   const board = $("#home-board");
   if (!board || board.childElementCount) return;
   const LIGHT = "#f2e9d6";
@@ -1238,9 +1238,9 @@ function setView(view) {
     S.scene.pause();
   }
 
-  // 点「机机对战」进来时：只准备一个干净的初始局面（不自动跑），
-  // 让用户按「开始对弈」才开始。之前一进来就自动跑，离线引擎几秒下几十步，
-  // 看起来像"自动载入了上一局的历史棋谱"。
+  // Entering via "AI vs AI" only prepares a clean initial position; the user
+  // presses Start to run it. It used to auto-run, and the offline engine played
+  // dozens of moves in seconds, which looked like the previous game was reloaded.
   if (isArena && (!S.game || S.game.mode !== "m2m")) {
     void prepareArena();
   }
@@ -1383,9 +1383,8 @@ function bindChrome() {
   });
 }
 
-/* 全屏：Safari 只认 webkit 前缀，且被 iframe 限制时 requestFullscreen 会 reject。
-   原来只判断 document.fullscreenElement，Safari 里永远为 null，
-   于是"想退出"时又发一次进入请求 —— 表现就是"全屏无法退出"。 */
+/* Fullscreen: Safari may need webkit prefixes; embedded frames may reject
+   the request. Check vendor-prefixed states before toggling again. */
 function fsElement() {
   return document.fullscreenElement
     || document.webkitFullscreenElement
@@ -1412,7 +1411,7 @@ async function toggleFullscreen() {
       await exit.call(document);
     }
   } catch (error) {
-    // iframe 里（例如预览面板）通常会被浏览器拒绝，给个可执行的提示
+    // Browsers usually refuse inside an iframe (preview panels), so give a usable hint
     toast("Fullscreen blocked here — open the page in its own tab");
   }
 }
@@ -1461,10 +1460,11 @@ function setOnline(online) {
   const conn = $("#conn");
   if (!conn) return;
   conn.classList.toggle("is-off", !online);
-  // 托管平台只能发布静态页面：此时走的是浏览器内建引擎（js/local_engine.js），
-  // 不是 Python 服务。明确标出来，避免误以为在跟真实引擎下。
+  // Static hosting can only serve files, so the in-browser engine
+  // (js/local_engine.js) is used instead of the Python service. Say so, otherwise
+  // it looks like the real engine is playing.
   conn.querySelector("span").textContent = online
-    ? (S.apiMode === "offline" ? "内置引擎 · 离线模式" : "Engine online")
+    ? (S.apiMode === "offline" ? "Built-in engine · offline" : "Engine online")
     : "Engine offline";
 }
 

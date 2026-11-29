@@ -1,25 +1,26 @@
 /**
- * ChessMind offline engine — 纯浏览器端棋规 + AI。
+ * ChessMind offline engine — rules and AI entirely in the browser.
  *
- * 为什么需要它：托管平台只能发布静态文件，跑不了 Python 服务。
- * 有了这层，3D 网页版在没有任何后端的情况下也能完整对弈——
- * 难度、执方、悔棋、提示、认输、AI 对战全部可用。
+ * Why it exists: static hosting can only ship files, not a Python service.
+ * With this layer the 3D web app still plays a full game with no backend at
+ * all — levels, side selection, undo, hints, resign and AI-vs-AI all work.
  *
- * 规则核心用 chess.js（与后端 python-chess 语义一致）；
- * AI 用迭代加深 α-β 搜索（困难/大师）与 MCTS 风格随机模拟（自创）；
- * 状态对象的字段与 /api/state 完全一致，前端零改动。
+ * Rules come from chess.js (semantics match python-chess on the server); the AI
+ * is iterative-deepening alpha-beta (Adept/Master) plus MCTS-style random
+ * rollouts (Oracle). The state object mirrors /api/state field for field, so
+ * the front end needs no special-casing.
  */
 import { Chess } from "../vendor/chess/chess.esm.js";
 
 /* ------------------------------------------------------------------ */
-/* 档位定义（blurb 与服务端 LEVEL_BLURBS 一致）                          */
+/* Level definitions (blurbs match the server's LEVEL_BLURBS)             */
 /* ------------------------------------------------------------------ */
 const LEVEL_LABELS = {
-  L1: "简单",
-  L2: "中等",
-  L3: "困难",
-  L3D: "大师·深思",
-  CUSTOM: "自创算法（离线演示）",
+  L1: "Novice",
+  L2: "Adept",
+  L3: "Master",
+  L3D: "Grandmaster",
+  CUSTOM: "Custom (offline demo)",
 };
 
 const LEVEL_BLURBS = {
@@ -30,7 +31,7 @@ const LEVEL_BLURBS = {
   CUSTOM: "Simplified browser-only Alpha-Beta preview, not the Python v3 engine",
 };
 
-/* 浏览器里的实际搜索配置（比 Python 引擎保守，避免卡死 UI） */
+/* Effective search budget in the browser (tighter than Python, keeps the UI live) */
 const LEVEL_CFG = {
   L1: { depth: 1, noise: 0.45, budget: 500 },
   L2: { depth: 2, noise: 0.10, budget: 900 },
@@ -55,7 +56,7 @@ const TERMINATION_LABELS = {
 
 const VALUE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-/* 子力位置表（简化版，cp 单位；白方视角，黑方镜像） */
+/* Piece-square tables (simplified, centipawns; white's view, mirrored for black) */
 const PST = {
   p: [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50,
       10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 27, 27, 10, 5, 5,
@@ -91,7 +92,7 @@ function pstIndex(square, color) {
   return color === "w" ? rank * 8 + file : (7 - rank) * 8 + file;
 }
 
-/* 白方视角 cp 评估：子力 + 位置表 */
+/* White-relative centipawn eval: material + piece-square tables */
 function evaluateWhite(chess) {
   if (chess.isCheckmate()) return chess.turn() === "w" ? -100000 : 100000;
   if (chess.isDraw()) return 0;
@@ -119,19 +120,19 @@ function analyze(chess) {
       pst += piece.color === "w" ? p : -p;
     }
   }
-  const mobility = chess.moves().length - chess.moves({ square: undefined }).length; // 占位
+  const mobility = chess.moves().length - chess.moves({ square: undefined }).length; // placeholder
   const total = material + pst + mobility;
   return { material, pst, mobility, total };
 }
 
 /* ------------------------------------------------------------------ */
-/* 搜索                                                                  */
+/* Search                                                                */
 /* ------------------------------------------------------------------ */
 
 class SearchAborted extends Error {}
 
 function moveOrdering(moves) {
-  // MVV-LVA：先吃大子、用小子吃
+  // MVV-LVA: capture the most valuable piece with the least valuable one
   return moves
     .map((m) => {
       let score = 0;
@@ -205,13 +206,13 @@ function makeOfflineSearcher() {
         best = { move: m, score, depth };
       }
       if (score > alpha) alpha = score;
-      await yieldFrame();   // 每个根着法让出一次，界面不冻结
+      await yieldFrame();   // yield once per root move so the UI never freezes
     }
     return best;
   }
 
   async function mctsChoose(chess, cfg, deadline) {
-    // MCTS 风格：每个根着法做 N 次随机快速对局，按胜率挑选
+    // MCTS-style: N random playouts per root move, pick by win rate
     const roots = chess.moves({ verbose: true });
     let best = null;
     for (const m of roots) {
@@ -228,7 +229,7 @@ function makeOfflineSearcher() {
           plies += 1;
         }
         if (probe.isCheckmate()) {
-          if (probe.turn() !== me) wins += 1;      // 对手被将死 → 我胜
+          if (probe.turn() !== me) wins += 1;      // opponent mated -> we win
         } else if (!probe.isDraw()) {
           const e = evaluateWhite(probe);
           if ((me === "w" ? e : -e) > 150) wins += 0.6;
@@ -272,7 +273,7 @@ function makeOfflineSearcher() {
     let searched = 0;
     for (let depth = 1; depth <= cfg.depth; depth += 1) {
       try {
-        // 上轮最佳排最前（迭代加深的标准提速手段）
+        // Move the previous best to the front (standard ID speed-up)
         const ordered = best ? [best.move, ...roots.filter((m) => m !== best.move)] : roots;
         const result = await searchRoot(chess, depth, ordered);
         if (result) { best = result; searched = depth; }
@@ -301,7 +302,7 @@ function makeOfflineSearcher() {
 }
 
 /* ------------------------------------------------------------------ */
-/* 会话：字段与 /api/state 完全一致                                       */
+/* Session: fields mirror /api/state                                      */
 /* ------------------------------------------------------------------ */
 class OfflineSession {
   constructor() {
@@ -334,7 +335,7 @@ class OfflineSession {
     }
     this.chess = fen ? new Chess(fen) : new Chess();
     this.startingFen = this.chess.fen();
-    this.meta = [];                 // 与 chess.history() 平行的着法元数据
+    this.meta = [];                 // move metadata parallel to chess.history()
     this.resignedBy = null;
     this.createdAt = Date.now() / 1000;
     this.lastMoveMs = 0;
@@ -551,7 +552,7 @@ class OfflineSession {
     const choose = makeOfflineSearcher();
     const result = await choose(this.chess.fen(), level, 1200);
     if (!result) throw new Error("no legal moves");
-    // 服务端的 hint 字段名是 move（不是 uci），前端按 hint.move 解析
+    // The server names the hint field move (not uci); the UI reads hint.move
     return { ok: true, hint: { move: result.uci, san: result.san, score: result.score,
                                depth: result.depth, nodes: result.nodes,
                                ms: Date.now() - started, level } };
@@ -583,13 +584,13 @@ export const offlineApi = {
   job: async (id) => {
     const job = jobs.get(id);
     if (!job) return { ok: false, error: "unknown job" };
-    // renderJob 会读 job.elapsed（秒）
+    // renderJob reads job.elapsed (seconds)
     return { ok: true, job: { ...job, elapsed: Math.max(0, Math.round(Date.now() / 1000 - job.started_at)) } };
   },
 };
 
 /* ------------------------------------------------------------------ */
-/* 离线批量对战：真跑，不造假数据                                          */
+/* Offline batch matches: really played, no fabricated numbers            */
 /* ------------------------------------------------------------------ */
 const jobs = new Map();
 

@@ -5,17 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="ChessMind — a 3D AI chess laboratory powered by minimax, alpha-beta search, custom v3 enhancements and contrastive position embeddings." />
   <meta name="theme-color" content="#f6f2e9" />
-  <!-- 托管平台的静态资源缓存很激进，靠 meta 兜一层；真正生效的是下面的 ?v= 版本参数 -->
+  <!-- The static host can cache assets aggressively; the version query parameter busts the cache. -->
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>ChessMind — AI Chess Laboratory</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23070b12'/><path d='M30 78h40l-4-10H34z' fill='%23c9a15c'/><path d='M50 14c-10 0-17 7-17 16 0 6 3 10 6 13l-4 14h30l-4-14c3-3 6-7 6-13 0-9-7-16-17-16z' fill='%23e9e1d2'/><circle cx='43' cy='30' r='2.4' fill='%23070b12'/><circle cx='57' cy='30' r='2.4' fill='%23070b12'/></svg>" />
-  <link rel="stylesheet" href="./css/style.css?v=52" />
+  <link rel="stylesheet" href="./css/style.css?v=57" />
   <script type="importmap">
     {
       "imports": {
-        "three": "./three.module.js?v=52",
+        "three": "./three.module.js?v=57",
         "three/addons/": "./vendor/three/examples/jsm/"
       }
     }
@@ -82,8 +82,7 @@
     </a>
 
     <nav class="site-nav" aria-label="Primary">
-      <!-- 只保留 Home 与 Story：三个功能入口统一走首页卡片，
-           避免导航「Play/Arena/Laboratory」和卡片入口重复、语义交叉 -->
+      <!-- Home and Story are the only top-level navigation links; Play, Arena and Lab open from dashboard cards. -->
       <button class="nav-link is-active" data-nav="home">Home</button>
       <button class="nav-link" data-nav="about">Story</button>
     </nav>
@@ -104,11 +103,11 @@
     <div class="dash-head">
       <div>
         <p class="eyebrow"><span></span> AI Chess Laboratory</p>
-        <h1>坐下，<br /><em>开始一局。</em></h1>
+        <h1>Take a seat.<br /><em>Make a move.</em></h1>
       </div>
       <p class="dash-lede">
-        四档引擎等你挑：从只算两步的新手，到深算出招的专家。
-        也可以让两台引擎自己博弈，你在旁边看它们怎么想。
+        Four engine tiers to choose from — from a two-ply novice to a deeper-searching expert.
+        Or let two engines play each other while you watch how they think.
       </p>
     </div>
 
@@ -116,29 +115,29 @@
       <section class="card home-main">
         <div class="home-main-head">
           <div>
-            <h2>人机对战</h2>
-            <p>与电脑对弈一局 · 四档难度 · 可选执方</p>
+            <h2>Human vs AI</h2>
+            <p>One game against the computer · four tiers · pick your colour</p>
           </div>
         </div>
 
 
         <div class="home-form">
-          <label class="home-field">难度
+          <label class="home-field">Difficulty
             <select id="home-level">
-              <option value="L1">简单</option>
-              <option value="L2" selected>中等</option>
-              <option value="L3">困难</option>
-              <option value="CUSTOM">自创算法（v3 增强 Alpha-Beta）</option>
+              <option value="L1">Novice</option>
+              <option value="L2" selected>Adept</option>
+              <option value="L3">Master</option>
+              <option value="CUSTOM">Custom (v3 Enhanced Alpha-Beta)</option>
             </select>
           </label>
-          <label class="home-field">执方
+          <label class="home-field">Play as
             <select id="home-side">
-              <option value="white" selected>我执白</option>
-              <option value="black">我执黑</option>
-              <option value="random">随机</option>
+              <option value="white" selected>White</option>
+              <option value="black">Black</option>
+              <option value="random">Random</option>
             </select>
           </label>
-          <button class="btn-primary home-start" id="home-start">开始对局 →</button>
+          <button class="btn-primary home-start" id="home-start">Start match →</button>
         </div>
 
         <div class="home-brief" id="home-brief" aria-live="polite"></div>
@@ -149,20 +148,20 @@
       <div class="home-side">
         <button class="card home-slot" data-home-nav="arena">
           <span class="home-slot-ico" aria-hidden="true">♞</span>
-          <b>机机对战</b>
-          <span>两台引擎自动对弈，围观全局</span>
+          <b>AI vs AI</b>
+          <span>Two engines play each other — watch the whole game</span>
           <i aria-hidden="true">→</i>
         </button>
         <button class="card home-slot" data-home-nav="lab">
           <span class="home-slot-ico" aria-hidden="true">▤</span>
-          <b>实验面板</b>
-          <span>批量对局、性能基准与局面嵌入</span>
+          <b>Laboratory</b>
+          <span>Batch games, benchmarks and position embeddings</span>
           <i aria-hidden="true">→</i>
         </button>
         <button class="card home-slot" data-home-nav="play">
           <span class="home-slot-ico" aria-hidden="true">⌘</span>
-          <b>直接进棋盘</b>
-          <span>沿用上一局，或在对局页调整设置</span>
+          <b>Open the board</b>
+          <span>Resume the last game, or adjust settings on the board page</span>
           <i aria-hidden="true">→</i>
         </button>
       </div>
@@ -174,7 +173,7 @@
       <i></i>
       <span>ChessMind · 3D AI Chess Laboratory</span>
       <i></i>
-      <span class="foot-ver">v52</span>
+      <span class="foot-ver">v57</span>
     </footer>
   </main>
 
@@ -249,7 +248,7 @@
       </div>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
-      <div class="stage-hint" id="stage-hint">左键拖动旋转 · 右键拖动平移 · 滚轮缩放 · 点击走子</div>
+      <div class="stage-hint" id="stage-hint">Left-drag to orbit · Right-drag to pan · Scroll to zoom · Click to move</div>
     </section>
 
     <aside class="panel" id="panel" aria-label="Match controls">
@@ -666,6 +665,6 @@
       console.error('UNHANDLED REJECTION', reason);
     });
   </script>
-  <script type="module" src="./js/app.js?v=52"></script>
+  <script type="module" src="./js/app.js?v=57"></script>
 </body>
 </html>
